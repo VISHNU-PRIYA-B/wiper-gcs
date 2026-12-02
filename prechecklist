@@ -1,0 +1,274 @@
+import 'package:flutter/material.dart';
+import 'package:vivid_mapping_sandbox/ui/app_theme.dart';
+import 'package:vivid_mapping_sandbox/ui/gcs_sidebar.dart';
+import 'package:vivid_mapping_sandbox/ui/gcs_widgets.dart';
+
+/// Pre-deployment checklist shown before a new task can be created.
+///
+/// Pops with `true` once every item is ticked and the operator confirms,
+/// or `null`/`false` if cancelled. Use [DeploymentChecklistScreen.show].
+class DeploymentChecklistScreen extends StatefulWidget {
+  const DeploymentChecklistScreen({super.key});
+
+  /// Pushes the checklist and returns `true` only if every item was confirmed.
+  static Future<bool> show(BuildContext context) async {
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const DeploymentChecklistScreen()),
+    );
+    return ok == true;
+  }
+
+  @override
+  State<DeploymentChecklistScreen> createState() =>
+      _DeploymentChecklistScreenState();
+}
+
+class _ChecklistSection {
+  final String title;
+  final IconData icon;
+  final List<String> items;
+  const _ChecklistSection(this.title, this.icon, this.items);
+}
+
+const List<_ChecklistSection> _sections = [
+  _ChecklistSection('Motion Control', Icons.open_with_rounded, [
+    'Check the hang point',
+    'Check the Crane Stability',
+    'Check the thrusters and impellers are free of any physical damage and can rotate freely without any physical obstruction',
+
+  ]),
+  _ChecklistSection('Water System & Water Lock Check', Icons.water_drop_outlined, [
+    'Fill the water and check for any water leakage in the water system',
+    'Check water line connections',
+  ]),
+  _ChecklistSection('Power Supply & Wiring Check', Icons.electrical_services_rounded, [
+    'Check the internal wiring',
+    'Connect the main cable and check for any water leakage in the connection',
+    'Check the main cable connection is free of physical wear, tears or anyother damage',
+    'Release the emergency button',
+    'Turn on AC and DC supply switch buttons',
+  ]),
+  _ChecklistSection('Indications', Icons.lightbulb_outline_rounded, [
+    'Check STM32 for light indications',
+    'Check the main power indicator sound and a pair of sounds each for impellers and thrusters',
+  ]),
+  _ChecklistSection('Final Check', Icons.verified_outlined, [
+    'Close the hood',
+  ]),
+];
+
+class _DeploymentChecklistScreenState extends State<DeploymentChecklistScreen> {
+  late final List<List<bool>> _checked = [
+    for (final s in _sections) List<bool>.filled(s.items.length, false),
+  ];
+
+  int get _total => _sections.fold(0, (n, s) => n + s.items.length);
+  int get _done =>
+      _checked.fold(0, (n, l) => n + l.where((c) => c).length);
+  bool get _allDone => _done == _total;
+
+  void _toggleAll(bool value) {
+    setState(() {
+      for (final l in _checked) {
+        l.fillRange(0, l.length, value);
+      }
+    });
+  }
+
+  List<SidebarItem> _sidebarItems(BuildContext ctx) => [
+    SidebarItem(
+      icon: Icons.water_drop_rounded,
+      label: 'Task List',
+      sublabel: 'All operations',
+      accent: AppTheme.cyan,
+      onTap: () => Navigator.pop(ctx, false),
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = AppTheme.screenPad(context);
+    final isWide = MediaQuery.of(context).size.width >= 600;
+
+    // Number items continuously across sections (1..11).
+    var number = 0;
+
+    return GcsScaffold(
+      screenTitle: 'Deployment Checklist',
+      screenCode: 'WIPER · TASK · PRE-CHECK',
+      accentColor: AppTheme.cyan,
+      items: _sidebarItems(context),
+      activeIndex: -1,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: CustomPaint(
+              painter: GridPainter(
+                spacing: 28,
+                color: AppTheme.borderDim.withOpacity(0.4),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isWide ? 760 : double.infinity),
+              child: ListView(
+                padding: EdgeInsets.symmetric(horizontal: pad, vertical: 24),
+                children: [
+                  _header(),
+                  const SizedBox(height: 18),
+                  for (var s = 0; s < _sections.length; s++) ...[
+                    GcsCard(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(_sections[s].icon,
+                                  size: 18, color: AppTheme.cyan),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: GcsSectionLabel(
+                                  _sections[s].title,
+                                  color: AppTheme.cyan,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          for (var i = 0; i < _sections[s].items.length; i++)
+                            _itemTile(s, i, ++number),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  const SizedBox(height: 12),
+                  GcsButton(
+                    label: _allDone
+                        ? 'Proceed to Create Task'
+                        : 'Complete all checks ($_done/$_total)',
+                    icon: Icons.arrow_forward_rounded,
+                    width: double.infinity,
+                    onPressed:
+                        _allDone ? () => Navigator.pop(context, true) : null,
+                  ),
+                  const SizedBox(height: 12),
+                  GcsButton(
+                    label: 'Cancel',
+                    outlined: true,
+                    width: double.infinity,
+                    onPressed: () => Navigator.pop(context, false),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _header() {
+    final progress = _total == 0 ? 0.0 : _done / _total;
+    final color = _allDone ? AppTheme.green : AppTheme.amber;
+    return GcsCard(
+      borderColor: color.withOpacity(0.5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                _allDone ? Icons.check_circle_rounded : Icons.fact_check_outlined,
+                color: color,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Prerequisites of Bot Deployment',
+                  style: AppTheme.body(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppTheme.textHi,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _toggleAll(!_allDone),
+                child: Text(
+                  _allDone ? 'Clear all' : 'Check all',
+                  style: AppTheme.body(fontSize: 12, color: AppTheme.cyan),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Complete every check before creating a new task.',
+            style: AppTheme.body(fontSize: 12, color: AppTheme.textMid),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              color: color,
+              backgroundColor: AppTheme.borderDim,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$_done of $_total completed',
+            style: AppTheme.mono(fontSize: 11, color: AppTheme.textLo),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _itemTile(int s, int i, int number) {
+    final checked = _checked[s][i];
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppTheme.rXs),
+      onTap: () => setState(() => _checked[s][i] = !checked),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Checkbox(
+              value: checked,
+              activeColor: AppTheme.green,
+              checkColor: AppTheme.on(AppTheme.green),
+              side: BorderSide(color: AppTheme.borderMid, width: 1.5),
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: (v) => setState(() => _checked[s][i] = v ?? false),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '$number. ${_sections[s].items[i]}',
+                  style: AppTheme.body(
+                    fontSize: 13,
+                    color: checked ? AppTheme.textMid : AppTheme.textHi,
+                  ).copyWith(
+                    decoration: checked ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
